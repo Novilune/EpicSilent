@@ -12,18 +12,18 @@ echo ========================================
 echo                EpicSilent
 echo ========================================
 echo.
-echo  1. 安装 Epic Games Launcher
-echo  2. 卸载 Epic Games Launcher
-echo  0. 退出
+echo  1. ��װ Epic Games Launcher
+echo  2. ж�� Epic Games Launcher
+echo  0. �˳�
 echo.
 set "CHOICE="
-set /p "CHOICE=选项："
+set /p "CHOICE=ѡ�"
 
 if "%CHOICE%"=="1" goto INSTALL
 if "%CHOICE%"=="2" goto UNINSTALL
 if "%CHOICE%"=="0" goto END
 echo.
-echo 无效输入。
+echo ��Ч���롣
 pause
 goto MENU
 
@@ -31,61 +31,61 @@ goto MENU
 cls
 set "PKG=%~1"
 if not defined PKG (
-    echo 拖入或粘贴路径：
-    set /p "PKG=路径："
+    echo �����ճ��·����
+    set /p "PKG=·����"
 )
 if not defined PKG (
     echo.
-    echo 未输入路径。
+    echo δ����·����
     pause
     goto MENU
 )
 set "PKG=%PKG:"=%"
 if not exist "%PKG%" (
     echo.
-    echo 找不到：%PKG%
+    echo �Ҳ�����%PKG%
     pause
     goto MENU
 )
 
 echo.
 set "DIR="
-set /p "DIR=安装目录："
+set /p "DIR=��װĿ¼��"
 if not defined DIR (
     echo.
-    echo 未输入目录。
+    echo δ����Ŀ¼��
     pause
     goto MENU
 )
 set "DIR=%DIR:"=%"
 if not exist "%DIR%\" (
     echo.
-    echo 目录不存在：%DIR%
+    echo Ŀ¼�����ڣ�%DIR%
     pause
     goto MENU
 )
 
 echo.
-echo 安装中……
+echo ��װ�С���
 > "%LOG%" echo [%date% %time%] [%PROJECT%] Install: "%PKG%" to "%DIR%"
 cmd /c ""%PKG%" --silent --install-dir "%DIR%" --skip-autolaunch" >> "%LOG%" 2>&1
 set "RC=%ERRORLEVEL%"
 
 if not "%RC%"=="0" (
     echo.
-    echo 失败，代码：%RC%
-    echo 日志：%LOG%
+    echo ʧ�ܣ����룺%RC%
+    echo ��־��%LOG%
     pause
     goto MENU
 )
 
 > "%MARKER%" <nul set /p "=%DIR%"
 if exist "%MARKER%" (
-    echo 安装完成，已记录目录。
+    echo ��װ��ɣ��Ѽ�¼Ŀ¼��
 ) else (
-    echo 安装完成，但无法写入记录文件。
+    echo ��װ��ɣ����޷�д���¼�ļ���
 )
-echo 日志：%LOG%
+echo ��־��%LOG%
 pause
 goto MENU
 
@@ -99,34 +99,34 @@ if exist "%MARKER%" set /p "DISPLAY_DIR="<"%MARKER%"
 
 call :SCAN_REGISTRY
 if not defined FOUND_KEY (
-    echo 未找到 Epic Games Launcher。
+    echo δ�ҵ� Epic Games Launcher��
     if defined DISPLAY_DIR (
         echo.
-        echo 记录的目录：%DISPLAY_DIR%
-        if exist "%DISPLAY_DIR%\" echo 目录仍存在。
+        echo ��¼��Ŀ¼��%DISPLAY_DIR%
+        if exist "%DISPLAY_DIR%\" echo Ŀ¼�Դ��ڡ�
     )
     pause
     goto MENU
 )
 if not defined UNINSTALL_CMD (
-    echo 无可用卸载命令。
+    echo �޿���ж�����
     pause
     goto MENU
 )
 
 echo.
-echo 找到 Epic Games Launcher。
+echo �ҵ� Epic Games Launcher��
 set "CONFIRM="
-set /p "CONFIRM=卸载？输入 Y："
+set /p "CONFIRM=ж�أ����� Y��"
 if /i not "%CONFIRM%"=="Y" (
     echo.
-    echo 已取消。
+    echo ��ȡ����
     pause
     goto MENU
 )
 
 echo.
-echo 卸载中……
+echo ж���С���
 > "%LOG%" echo [%date% %time%] [%PROJECT%] Uninstall: %UNINSTALL_CMD%
 cmd /c "%UNINSTALL_CMD% >> ""%LOG%"" 2>&1"
 set "RC=%ERRORLEVEL%"
@@ -145,17 +145,17 @@ goto UNINSTALL_DONE
 :UNINSTALL_DONE
 if "%REMAIN%"=="0" (
     echo.
-    echo 卸载完成，代码：%RC%
+    echo ж����ɣ����룺%RC%
     if exist "%MARKER%" del /q "%MARKER%" >nul 2>&1
 ) else (
     echo.
-    echo 卸载未完成，登记项仍在。代码：%RC%
+    echo ж��δ��ɣ��Ǽ������ڡ����룺%RC%
 )
 if defined DISPLAY_DIR if exist "%DISPLAY_DIR%\" (
     echo.
-    echo 目录仍存在：%DISPLAY_DIR%
+    echo Ŀ¼�Դ��ڣ�%DISPLAY_DIR%
 )
-echo 日志：%LOG%
+echo ��־��%LOG%
 pause
 goto MENU
 
