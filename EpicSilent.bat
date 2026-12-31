@@ -1,17 +1,18 @@
 @echo off
 chcp 936 >nul
 setlocal DisableDelayedExpansion
-title EpicSilent v1.1
+title EpicSilent v1.2
 set "PROJECT=EpicSilent"
-set "VERSION=1.1.0"
+set "VERSION=1.2.0"
 set "WORKDIR=%LOCALAPPDATA%\%PROJECT%"
 if not exist "%WORKDIR%\" md "%WORKDIR%" >nul 2>&1
 set "LOG=%WORKDIR%\%PROJECT%.log"
 set "SYS32=%SystemRoot%\System32"
+for /f "tokens=1" %%D in ("%date%") do set "LOGDATE=%%D"
 
 :MENU
 cls
-title EpicSilent v1.1
+title EpicSilent v1.2
 echo ========================================
 echo                EpicSilent
 echo                 v%VERSION%
@@ -105,7 +106,7 @@ del /q "%DIR%\.write_test" >nul 2>&1
 
 echo.
 echo 安装中……请稍候
->> "%LOG%" echo [%date% %time%] [%PROJECT%] Install: "%PKG%" to "%DIR%"
+>> "%LOG%" echo [%LOGDATE% %time%] [%PROJECT%] Install: "%PKG%" to "%DIR%"
 pushd "%~dp0" >nul 2>&1
 call :DO_INSTALL "%PKG%" "%DIR%"
 set "RC=%ERRORLEVEL%"
@@ -123,21 +124,9 @@ if not defined VERIFY_OK (
     echo.
     echo 安装没有落在指定目录："%DIR%"
     echo 安装器可能判定同版本已安装而跳过了复制。
-    call :SCAN_REGISTRY
-    if defined INSTALLED_LOC (
-        echo 注册表中的现有位置："%INSTALLED_LOC%"
-        call :VERIFY_TARGET "%INSTALLED_LOC%"
-        if defined VERIFY_OK (
-            call :IS_YES_N "%DIR%" "%INSTALLED_LOC%"
-            if "%REINSTALL_OK%"=="1" set "DIR=%INSTALLED_LOC%"
-        )
-    )
-    if not defined VERIFY_OK (
-        echo.
-        echo 未记录任何安装目录，日志："%LOG%"
-        pause
-        goto MENU
-    )
+    echo 日志："%LOG%"
+    pause
+    goto MENU
 )
 
 echo.
@@ -148,25 +137,26 @@ pause
 goto MENU
 
 :DO_INSTALL
->> "%LOG%" echo Attempt: --silent --install-dir "%~2" --skip-autolaunch --force-install
-call :RUN_WAIT "%~1" "--silent --install-dir ""%~2"" --skip-autolaunch --force-install"
+>> "%LOG%" echo Attempt 1: --silent --install-dir
+call :RUN_WAIT "%~1" "%~2" 1
 set "T_RC=%ERRORLEVEL%"
 if "%T_RC%"=="0" exit /b 0
->> "%LOG%" echo First attempt rc=%T_RC%, retry with -dir
-call :RUN_WAIT "%~1" "--silent -dir ""%~2"" --skip-autolaunch --force-install"
+>> "%LOG%" echo Attempt 2: --silent -dir, rc=%T_RC%
+call :RUN_WAIT "%~1" "%~2" 2
 set "T_RC2=%ERRORLEVEL%"
 if "%T_RC2%"=="0" exit /b 0
->> "%LOG%" echo Second attempt rc=%T_RC2%, retry silent only
-call :RUN_WAIT "%~1" "--silent --skip-autolaunch --force-install"
+>> "%LOG%" echo Attempt 3: --install-dir without force, rc=%T_RC2%
+call :RUN_WAIT "%~1" "%~2" 3
 exit /b %ERRORLEVEL%
 
 :RUN_WAIT
 set "RW_TMP=%WORKDIR%\.rw_out"
 del /q "%RW_TMP%" >nul 2>&1
-<nul set /p "=执行中，请稍候 "
-call "%~1" %~2 > "%RW_TMP%" 2>&1
+echo 执行中，请稍候……
+if "%~3"=="1" call "%~1" --silent --install-dir "%~2" --skip-autolaunch --force-install > "%RW_TMP%" 2>&1
+if "%~3"=="2" call "%~1" --silent -dir "%~2" --skip-autolaunch --force-install > "%RW_TMP%" 2>&1
+if "%~3"=="3" call "%~1" --silent --install-dir "%~2" --skip-autolaunch > "%RW_TMP%" 2>&1
 set "RW_RC=%ERRORLEVEL%"
-echo 完成
 type "%RW_TMP%" 2>nul
 type "%RW_TMP%" >> "%LOG%" 2>nul
 del /q "%RW_TMP%" >nul 2>&1
@@ -174,24 +164,16 @@ exit /b %RW_RC%
 
 :VERIFY_TARGET
 set "VERIFY_OK="
-if exist "%~1\EpicGamesLauncher.exe" set "VERIFY_OK=1"
-exit /b
-
-:IS_YES_N
-set "REINSTALL_OK=0"
-if /i "%~2"=="%~1" exit /b
-set "ANS="
-set /p "ANS=安装器用了别的目录，改用该目录记录？输入 Y："
-if /i "%ANS%"=="Y" set "REINSTALL_OK=1"
+for /f "delims=" %%E in ('dir /b /s "%~1\EpicGamesLauncher.exe" 2^>nul') do set "VERIFY_OK=1"
 exit /b
 
 :LAUNCH_CHECK
 set "EXE="
-echo 正在读取启动器路径，请稍候……
-call :SCAN_REGISTRY
-if defined INSTALLED_ICON (
-    for /f "tokens=1 delims=," %%I in ("%INSTALLED_ICON%") do set "EXE=%%~I"
+if not defined INSTALLED_ICON (
+    echo 正在读取启动器路径，请稍候……
+    call :SCAN_REGISTRY
 )
+for /f "tokens=1 delims=," %%I in ("%INSTALLED_ICON%") do set "EXE=%%~I"
 if not defined EXE set "EXE=%~1\EpicGamesLauncher.exe"
 if not exist "%EXE%" (
     echo.
@@ -200,18 +182,20 @@ if not exist "%EXE%" (
 )
 echo.
 echo 正在打开启动器……
->> "%LOG%" echo [%date% %time%] [%PROJECT%] Launch: "%EXE%"
+>> "%LOG%" echo [%LOGDATE% %time%] [%PROJECT%] Launch: "%EXE%"
 start "" "%EXE%"
-setlocal EnableDelayedExpansion
 set "LAUNCHED=0"
-for /l %%N in (1,1,15) do (
-    if !LAUNCHED!==0 (
-        call :PROC_RUNNING
-        if "!PROC_RUNNING!"=="1" set "LAUNCHED=1"
-        if !LAUNCHED!==0 "%SYS32%\timeout.exe" /t 1 /nobreak >nul
-    )
-)
-endlocal & set "LAUNCHED=%LAUNCHED%"
+set "NL=0"
+:LC_LOOP
+if "%LAUNCHED%"=="1" goto LC_DONE
+call :PROC_RUNNING
+if "%PROC_RUNNING%"=="1" set "LAUNCHED=1"
+if "%LAUNCHED%"=="1" goto LC_DONE
+set /a NL+=1
+if %NL% GEQ 15 goto LC_DONE
+"%SYS32%\timeout.exe" /t 1 /nobreak >nul
+goto LC_LOOP
+:LC_DONE
 if "%LAUNCHED%"=="1" (
     echo 启动器已运行。
 ) else (
@@ -248,7 +232,6 @@ echo 找到 Epic Games Launcher。
 if defined INSTALLED_VER echo 版本：%INSTALLED_VER%
 if defined TARGET_DIR echo 将删除："%TARGET_DIR%"
 if not defined TARGET_DIR echo 未记录安装目录，卸载器将按自身记录处理。
-call :KILL_RUNNING
 echo.
 set "CONFIRM="
 set /p "CONFIRM=卸载？输入 Y："
@@ -259,10 +242,10 @@ if not "%REINSTALL_OK%"=="1" (
     pause
     goto MENU
 )
-
+call :KILL_RUNNING
 echo.
 echo 卸载中……请稍候
->> "%LOG%" echo [%date% %time%] [%PROJECT%] Uninstall: %UNINSTALL_CMD%
+>> "%LOG%" echo [%LOGDATE% %time%] [%PROJECT%] Uninstall: %UNINSTALL_CMD%
 call :RUN_UNINSTALL
 set "RC=%ERRORLEVEL%"
 call :WAIT_GONE
@@ -300,7 +283,7 @@ goto MENU
 
 :PURGE_TEMP
 setlocal EnableDelayedExpansion
-for %%N in (1,1,20) do (
+for /l %%N in (1,1,20) do (
     "%SYS32%\tasklist.exe" /fi "IMAGENAME eq EpicGamesLauncherUninstallHelper*" /nh 2>nul | "%SYS32%\findstr.exe" /i /c:"EpicGamesLauncherUninstallHelper" >nul
     if errorlevel 1 goto PURGE_TEMP_RUN
     "%SYS32%\timeout.exe" /t 1 /nobreak >nul
@@ -308,6 +291,7 @@ for %%N in (1,1,20) do (
 :PURGE_TEMP_RUN
 set "PT_N=0"
 set "PT_MB=0"
+set "PT_BAD="
 for %%F in ("%TEMP%\EpicGamesLauncherUninstallHelper-*.exe" "%TEMP%\EpicGamesLauncher-setup.log") do (
     if exist "%%~fF" (
         set /a PT_MB+=%%~zF/1048576
@@ -320,12 +304,20 @@ for %%F in ("%TEMP%\EpicGamesLauncherUninstallHelper-*.exe" "%TEMP%\EpicGamesLau
             "%SYS32%\timeout.exe" /t 2 /nobreak >nul
             del /f /q "%%~fF" >nul 2>&1
         )
-        if not exist "%%~fF" set /a PT_N+=1
+        if not exist "%%~fF" (
+            set /a PT_N+=1
+        ) else (
+            set "PT_BAD=!PT_BAD! %%~fF"
+        )
     )
 )
 if !PT_N! GTR 0 (
     echo 已清理临时文件：!PT_N! 个，约 !PT_MB! MB
     >> "%LOG%" echo Purged temp files: !PT_N!, about !PT_MB! MB
+)
+if defined PT_BAD (
+    echo 以下临时文件被占用，未能删除：!PT_BAD!
+    >> "%LOG%" echo Temp files still in use:!PT_BAD!
 )
 endlocal
 exit /b
@@ -335,12 +327,24 @@ setlocal EnableDelayedExpansion
 set "MISSING=0"
 for /l %%N in (1,1,60) do (
     if !MISSING!==0 (
-        call :SCAN_REGISTRY
-        if not defined FOUND_KEY set "MISSING=1"
+        call :GUID_PRESENT
+        if "!GUID_FOUND!"=="0" set "MISSING=1"
         if !MISSING!==0 "%SYS32%\timeout.exe" /t 1 /nobreak >nul
     )
 )
 endlocal & set "MISSING=%MISSING%"
+exit /b
+
+:GUID_PRESENT
+set "GUID_FOUND=0"
+for %%R in (
+    "HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\{D0769F44-D459-450F-B084-CAE38062C75B}"
+    "HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\{D0769F44-D459-450F-B084-CAE38062C75B}"
+    "HKLM\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\{D0769F44-D459-450F-B084-CAE38062C75B}"
+) do (
+    reg query %%R >nul 2>&1
+    if not errorlevel 1 set "GUID_FOUND=1"
+)
 exit /b
 
 :KILL_RUNNING
@@ -385,7 +389,22 @@ exit /b
 :CLEAN_RESIDUE
 if "%~1"=="" exit /b
 if not exist "%~1\" exit /b
-if exist "%~1\EpicGamesLauncher.exe" (
+for %%D in ("%~1") do set "RM_ABS=%%~fD"
+if "%RM_ABS:~-1%"=="\" set "RM_ABS=%RM_ABS:~0,-1%"
+if "%RM_ABS%"=="" exit /b
+if /i "%RM_ABS%"=="%SystemDrive%" exit /b
+if /i "%RM_ABS%"=="%SystemRoot%" exit /b
+if /i "%RM_ABS%"=="%ProgramFiles%" exit /b
+if /i "%RM_ABS%"=="%ProgramFiles(x86)%" exit /b
+if /i "%RM_ABS%"=="%ProgramW6432%" exit /b
+if /i "%RM_ABS%"=="%USERPROFILE%" exit /b
+if /i "%RM_ABS%"=="%LOCALAPPDATA%" exit /b
+if /i "%RM_ABS%"=="%APPDATA%" exit /b
+if /i "%RM_ABS%"=="%ProgramData%" exit /b
+if /i "%RM_ABS%"=="%PUBLIC%" exit /b
+for %%D in ("%RM_ABS%") do if "%%~nxD"=="" exit /b
+call :VERIFY_TARGET "%~1"
+if defined VERIFY_OK (
     echo.
     echo 目录中仍有启动器程序，不做删除："%~1"
     exit /b
@@ -411,12 +430,44 @@ if exist "%PUBLIC%\Desktop\Epic Games Launcher.lnk" del /q "%PUBLIC%\Desktop\Epi
 exit /b
 
 :RUN_UNINSTALL
->> "%LOG%" echo Command: %UNINSTALL_CMD%
 setlocal EnableDelayedExpansion
-set "UN_CMD=!UNINSTALL_CMD!"
 set "UN_LOG=!LOG!"
-cmd /c "call !UN_CMD!" >> "!UN_LOG!" 2>&1
-set "UN_RC=!ERRORLEVEL!"
+set "UN_RC=1"
+set "UN_ICON="
+set "UN_EXE="
+if defined UNINSTALL_CMD (
+    >> "!UN_LOG!" echo Attempt 1: registered uninstall string
+    cmd /c "call !UNINSTALL_CMD!" >> "!UN_LOG!" 2>&1
+    set "UN_RC=!ERRORLEVEL!"
+    if "!UN_RC!"=="0" goto RUN_UNINSTALL_END
+    >> "!UN_LOG!" echo Attempt 1 rc=!UN_RC!
+)
+if defined INSTALLED_ICON (
+    for /f "tokens=1 delims=," %%I in ("!INSTALLED_ICON!") do set "UN_ICON=%%~I"
+)
+if defined UN_ICON (
+    for %%I in ("!UN_ICON!") do set "UN_EXE=%%~dpI"
+)
+if defined UN_EXE (
+    if exist "!UN_EXE!EpicGamesLauncherSetup.exe" (
+        >> "!UN_LOG!" echo Attempt 2: --silent --uninstall
+        "!UN_EXE!EpicGamesLauncherSetup.exe" --silent --uninstall >> "!UN_LOG!" 2>&1
+        set "UN_RC=!ERRORLEVEL!"
+        if "!UN_RC!"=="0" goto RUN_UNINSTALL_END
+        >> "!UN_LOG!" echo Attempt 2 rc=!UN_RC!
+        >> "!UN_LOG!" echo Attempt 3: --maintenance
+        "!UN_EXE!EpicGamesLauncherSetup.exe" --maintenance >> "!UN_LOG!" 2>&1
+        set "UN_RC=!ERRORLEVEL!"
+        if "!UN_RC!"=="0" goto RUN_UNINSTALL_END
+        >> "!UN_LOG!" echo Attempt 3 rc=!UN_RC!
+        >> "!UN_LOG!" echo Attempt 4: --uninstall
+        "!UN_EXE!EpicGamesLauncherSetup.exe" --uninstall >> "!UN_LOG!" 2>&1
+        set "UN_RC=!ERRORLEVEL!"
+        if "!UN_RC!"=="0" goto RUN_UNINSTALL_END
+        >> "!UN_LOG!" echo Attempt 4 rc=!UN_RC!
+    )
+)
+:RUN_UNINSTALL_END
 endlocal & set "UN_RC=%UN_RC%"
 exit /b %UN_RC%
 
@@ -458,8 +509,6 @@ for %%R in (
 ) do (
     if not defined FOUND_KEY call :TRY_KEY %%R
 )
-if defined FOUND_KEY exit /b
-call :FIND_IN "HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall"
 exit /b
 
 :TRY_KEY
@@ -468,15 +517,17 @@ set "TK_LOC="
 set "TK_VER="
 set "TK_ICON="
 set "TK_CMD="
+set "TK_CMD2="
 for /f "tokens=1,2,*" %%A in ('reg query "%~1" 2^>nul') do (
     if /i "%%A"=="DisplayName" set "TK_NAME=%%C"
     if /i "%%A"=="InstallLocation" set "TK_LOC=%%C"
     if /i "%%A"=="DisplayVersion" set "TK_VER=%%C"
     if /i "%%A"=="DisplayIcon" set "TK_ICON=%%C"
     if /i "%%A"=="QuietUninstallString" set "TK_CMD=%%C"
+    if /i "%%A"=="UninstallString" set "TK_CMD2=%%C"
 )
 if not defined TK_NAME exit /b
-echo %TK_NAME%> "%WORKDIR%\.name"
+> "%WORKDIR%\.name" echo(%TK_NAME%
 "%SYS32%\findstr.exe" /i /c:"Epic Games Launcher" "%WORKDIR%\.name" >nul
 set "TK_RC=%ERRORLEVEL%"
 del /q "%WORKDIR%\.name" >nul 2>&1
@@ -486,16 +537,7 @@ set "INSTALLED_LOC=%TK_LOC%"
 set "INSTALLED_VER=%TK_VER%"
 set "INSTALLED_ICON=%TK_ICON%"
 set "UNINSTALL_CMD=%TK_CMD%"
-if not defined UNINSTALL_CMD (
-    for /f "tokens=1,2,*" %%A in ('reg query "%~1" /v UninstallString 2^>nul') do if /i "%%A"=="UninstallString" set "UNINSTALL_CMD=%%C"
-)
-exit /b
-
-:FIND_IN
-set "FI_ROOT=%~1"
-for /f "delims=" %%K in ('reg query "%FI_ROOT%" 2^>nul') do (
-    if not defined FOUND_KEY call :TRY_KEY "%%K"
-)
+if not defined UNINSTALL_CMD set "UNINSTALL_CMD=%TK_CMD2%"
 exit /b
 
 :END
